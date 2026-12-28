@@ -1,558 +1,165 @@
-# 🏠 RealyticsAI - Real Estate Intelligence Platform
+# RealyticsAI
 
-[![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org/)
-[![XGBoost](https://img.shields.io/badge/XGBoost-2.0%2B-green.svg)](https://xgboost.readthedocs.io/)
-[![Flask](https://img.shields.io/badge/Flask-2.3%2B-lightgrey.svg)](https://flask.palletsprojects.com/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.100%2B-teal.svg)](https://fastapi.tiangolo.com/)
-[![Gemini AI](https://img.shields.io/badge/Gemini-AI-orange.svg)](https://ai.google.dev/)
+A chat assistant for Bengaluru residential property that routes natural-language questions to an XGBoost price model, a filter-based property search, and a Gemini-backed advice layer.
 
-An advanced AI-powered real estate platform that provides intelligent property price predictions, personalized recommendations, and market insights using Machine Learning, Natural Language Processing, and modern web technologies.
+This is a learning project. It runs locally, is not deployed, and its price estimates are not valuations.
 
----
+## What it does
 
-## ✨ Features
+- **Intent routing.** Each message is classified by Gemini into price prediction, property search, market analysis or general query. If the LLM reply cannot be parsed as JSON, a keyword and regex classifier takes over.
+- **Price prediction.** A multi-turn conversation collects BHK, area, bathrooms, balconies and location (Gemini extracts the fields, a state object keeps them between turns), then an XGBoost regressor returns an estimate in lakhs.
+- **Property search.** Pandas filters on location, maximum price, BHK and minimum area return the five cheapest matching rows. Gemini writes the summary text.
+- **Market analysis.** Gemini answers with dataset summary statistics (row count, mean price, price range, most frequent locations) added to the prompt.
+- **Negotiation advisor.** A FastAPI service compares a buyer's target price with the asking price, stores sessions and turns in SQLite, rate-limits to 10 requests per minute per user, and falls back to rule-based text when Gemini is unavailable.
+- **Interfaces.** A terminal chat (Rich) and a single-page web UI served by Flask.
 
-### 🎯 Price Prediction Service
-- **XGBoost ML Model**: Accurate property valuation using advanced gradient boosting
-- **50+ Engineered Features**: Location encoding, property characteristics, and interaction features
-- **Regularization & Early Stopping**: Prevents overfitting with proper validation
-- **Performance**: R² Score ~0.85-0.92, MAE ~2.3-3.0 Lakhs
-- **Dataset**: 13,000+ Bangalore property listings
+## Architecture
 
-### 🔍 Property Recommendation System
-- **Content-based Filtering**: Intelligent property matching based on user preferences
-- **Multi-criteria Search**: Filter by location, price, BHK, square footage, amenities
-- **Smart Location Matching**: Fuzzy search with partial and compound name support
-- **Top 5 Best Matches**: Returns the most relevant properties sorted by price
-
-### 🤖 AI Chatbot Interface
-- **Gemini AI Integration**: Natural language understanding for property queries
-- **Intelligent Intent Detection**: Automatically routes to appropriate service
-- **Multi-service Orchestration**: Seamlessly coordinates price prediction and recommendations
-- **Conversation Context**: Maintains chat history for better interactions
-- **3 Interfaces**: CLI, Web UI, and REST API
-
-### 🌐 Web Interface
-- **Modern Responsive Design**: Clean HTML/CSS/JS frontend
-- **Real-time Chat**: Interactive chatbot with message history
-- **Visual Property Cards**: Displays recommendations with all details
-- **Flask + FastAPI**: Dual-server architecture for optimal performance
-
----
-
-## 🏗️ System Architecture
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                      User Interfaces                         │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
-│  │   CLI Chat   │  │   Web UI     │  │  REST API    │      │
-│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘      │
-└─────────┼──────────────────┼──────────────────┼─────────────┘
-          │                  │                  │
-          └──────────────────┼──────────────────┘
-                             ▼
-          ┌──────────────────────────────────────┐
-          │    Gemini AI Intelligent Router      │
-          │  (Intent Detection & Classification)  │
-          └──────────┬───────────────────────────┘
-                     │
-        ┌────────────┼────────────┐
-        ▼            ▼            ▼
-┌───────────┐ ┌────────────┐ ┌──────────────┐
-│   Price   │ │ Property   │ │   Market     │
-│ Prediction│ │Recommender │ │  Analysis    │
-└─────┬─────┘ └─────┬──────┘ └──────┬───────┘
-      │             │               │
-      ▼             ▼               ▼
-┌─────────────────────────────────────────┐
-│         Data Layer & ML Models          │
-│  • XGBoost Model                        │
-│  • Bengaluru Housing Dataset            │
-│  • Feature Engineering Pipeline         │
-└─────────────────────────────────────────┘
+```mermaid
+flowchart TD
+    UI["Web UI<br/>frontend/index.html, App.js"] -->|"POST /api/chat"| Flask["Flask server<br/>web_server.py, port 5000"]
+    CLI["Terminal chat<br/>realytics_ai.py"] --> Bot
+    Flask --> Bot["FixedUnifiedChatbot<br/>realytics_ai.py"]
+    Bot -->|"classify intent"| Gemini["Google Gemini API"]
+    Bot -->|"price"| Price["RealyticsAIChatbot<br/>src/chatbot.py"]
+    Bot -->|"search"| Search["ImprovedPropertyRecommender<br/>pandas filters"]
+    Bot -->|"market, general"| Gemini
+    Price --> State["ConversationState<br/>src/conversation"]
+    Price --> Model["XGBoost model and scaler<br/>data/models/*.pkl, not tracked"]
+    Price --> CSV[("data/bengaluru_house_prices.csv")]
+    Search --> CSV
+    Flask -->|"proxy /api/negotiate"| API["FastAPI<br/>backend/main.py, port 8000"]
+    API --> Neg["Negotiation routes<br/>backend/negotiation"]
+    Neg --> DB[("SQLite<br/>realyticsai.db")]
+    Neg --> Gemini
+    CSV --> Train["src/train_model_memory_efficient.py"]
+    Train --> Model
 ```
 
----
+Request path for a chat message: `frontend/App.js` → `web_server.py` → `FixedUnifiedChatbot.process_query` → one of four handlers. Only the negotiation feature uses the FastAPI process.
 
-## 🚀 Quick Start
+## Tech stack
 
-### Prerequisites
-- Python 3.8 or higher
-- pip (Python package manager)
-- Git
-- Gemini API Key ([Get it here](https://makersuite.google.com/app/apikey))
+| Area | Used |
+|------|------|
+| Model | XGBoost, scikit-learn (`RobustScaler`, `RandomizedSearchCV`, `KMeans`), pandas, NumPy |
+| LLM | Google Gemini through `google-generativeai` (`gemini-2.0-flash`, `gemini-2.0-flash-lite`) |
+| Web | Flask + flask-cors (chat API and static files), FastAPI + Uvicorn (negotiation API) |
+| Storage | SQLite through SQLAlchemy async sessions (`aiosqlite`) |
+| Frontend | Plain HTML, CSS and JavaScript; Chart.js, marked and DOMPurify from CDNs |
+| Tooling | Rich (terminal UI), pytest, MLflow (one training script) |
 
-### Installation
+## Results
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/maazahmed17/RealyticsAI.git
-   cd RealyticsAI
-   ```
+Two evaluation runs are recorded in `data/models/`. Prices are in lakhs of rupees.
 
-2. **Install dependencies**
-   ```bash
-   pip install -r requirements.txt
-   ```
+| Run | Test R² | Test RMSE | Test MAE | Features | Train / test rows | File |
+|-----|---------|-----------|----------|----------|-------------------|------|
+| 2025-10-23 | 0.773 | 12.36 | 9.45 | 25 | 114,976 / 28,745 | `fixed_model_metrics.json` |
+| 2025-10-30 | 0.998 | 4.50 | 3.79 | 13 | 115,269 / 28,818 | `model_metrics.json` |
 
-3. **Configure environment variables**
-   ```bash
-   cp .env.example .env
-   # Edit .env and add your Gemini API key
-   ```
+How to read them:
 
-4. **Run the system**
+- **The 0.773 run is the reproducible one.** It comes from `src/train_model_memory_efficient.py` and `src/evaluate_fixed_model.py`. No feature is derived from price. Train R² is 0.772, so there is no train/test gap. Hyperparameters were chosen by randomised search on a 40,000-row sample (`data/models/best_params_20251023_125519.txt`), then fitted on the full set with early stopping.
+- **The 0.998 run should not be quoted as accuracy.** Its training script is not in the repository. The evaluation script (`get_xgboost_metrics.py`) rebuilds a feature set that includes a smoothed mean price per location, computed on the whole dataset before the train/test split. That is a target-derived feature.
+- **An earlier model was discarded for leakage.** It reached a train R² of 0.9998 because a `price_per_sqft` feature exposed the target. The feature was removed (`src/models/feature_engineering_advanced.py`; notes in `docs/archive/OVERFITTING_FIXES_APPLIED.md`).
+- **The dataset looks generated.** The tracked CSV has 150,000 rows with sequential IDs and 242 locations of near-equal size, and price per square foot takes only about 60 distinct values. Its source is not documented. The scores describe fit to this file, not accuracy on the real Bengaluru market.
 
-   **Option A: Interactive CLI Chat**
-   ```bash
-   python run_unified_system.py
-   # Select option 1
-   ```
+## Getting started
 
-   **Option B: Web Interface**
-   ```bash
-   python run_unified_system.py
-   # Select option 2
-   # Access at: http://localhost:5000
-   ```
+Requirements: Python 3 and a Gemini API key. The project was developed on Linux.
 
-   **Option C: Direct Python Script**
-   ```bash
-   python realytics_ai.py
-   ```
+```bash
+git clone https://github.com/maazahmed17/RealyticsAI.git
+cd RealyticsAI
+pip install -r requirements.txt
+pip install -r backend/requirements.txt   # FastAPI negotiation service
+pip install category_encoders             # imported by the feature engineering module
 
----
-
-## 💻 Usage Examples
-
-### Price Prediction
-```
-You: What's the price of a 3 BHK apartment in Whitefield with 2 bathrooms?
-
-Bot: Based on the property details you provided:
-     🏠 Location: Whitefield
-     🛏️ BHK: 3
-     🛁 Bathrooms: 2
-     
-     💰 Estimated Price: ₹125.50 Lakhs
-     
-     This is based on analysis of similar properties in the area.
+cp .env.example .env                      # then set your own key
 ```
 
-### Property Recommendations
-```
-You: Show me apartments under 50 lakhs in Marathahalli
+Variables read from `.env`:
 
-Bot: Here are 5 properties matching your criteria:
-     
-     1. 📍 Marathahalli - 2 BHK, 1200 sqft - ₹42.0 Lakhs
-     2. 📍 Marathahalli - 1 BHK, 800 sqft - ₹38.5 Lakhs
-     3. 📍 Marathahalli - 2 BHK, 1000 sqft - ₹45.0 Lakhs
-     ...
-```
+| Variable | Purpose |
+|----------|---------|
+| `GEMINI_API_KEY` | Required. Used by the chat router, the price chatbot and the negotiation handler. |
+| `MODEL_NAME` | Gemini model for the negotiation handler. Defaults to `gemini-2.0-flash`. |
 
-### Market Analysis
-```
-You: What's the average price in HSR Layout?
+Two steps are needed before the first run:
 
-Bot: 📊 HSR Layout Market Overview:
-     • Average Price: ₹85.30 Lakhs
-     • Price Range: ₹25.0L - ₹350.0L
-     • Total Properties: 542
-     • Popular BHK: 2-3 BHK
+1. **Fix the paths.** Several modules point at the author's machine (`/home/maaz/RealyticsAI/...`). Replace them in `realytics_ai.py`, `src/guardrails.py`, `src/models/comparables_finder.py`, `src/train_model_memory_efficient.py` and `src/evaluate_fixed_model.py`. For `/api/v1/predict`, also in `backend/services/price_prediction/enhanced_price_predictor.py`.
+2. **Train a model.** Model files (`*.pkl`) are git-ignored, so none ship with the repository.
+
+These steps follow the code as written. They have not been re-verified on a clean machine.
+
+```bash
+python src/train_model_memory_efficient.py   # writes xgboost_fixed_*.pkl, scaler and feature list to data/models/
+python src/evaluate_fixed_model.py           # writes data/models/fixed_model_metrics.json
 ```
 
----
+Run it:
 
-## 📁 Project Structure
+```bash
+python realytics_ai.py            # terminal chat
+python web_server.py              # web UI and chat API on http://localhost:5000
+python run_unified_system.py      # menu: 1 = terminal chat, 2 = FastAPI (8000) + Flask (5000)
+uvicorn backend.main:app --port 8000   # negotiation API only; docs at /api/docs
+```
+
+Tests:
+
+```bash
+pytest tests/negotiation/test_policy.py   # rule-based negotiation policy, no server needed
+```
+
+The other negotiation tests need `pytest-asyncio`. `tests/negotiation/test_negotiation_simple.py` and the scripts in `tests/unit/` need a running server or a locally trained model.
+
+## Project structure
 
 ```
 RealyticsAI/
-├── backend/                    # Backend services
-│   ├── core/                   # Core configuration
-│   │   ├── config/            # Settings and environment
-│   │   ├── database/          # Database connections
-│   │   └── models/            # Data models
-│   └── services/              # Microservices
-│       ├── chatbot_orchestrator/    # AI chatbot service
-│       ├── price_prediction/        # ML price prediction
-│       ├── property_recommendation/ # Recommendation engine
-│       └── recommendation_service/  # Additional rec features
-├── frontend/                  # Web interface
-│   ├── index.html            # Main web page
-│   ├── styles.css            # UI styling
-│   ├── App.js                # Frontend logic
-│   └── src/                  # React components (optional)
-├── src/                       # ML training code
-│   ├── models/               # Model implementations
-│   │   ├── feature_engineering_advanced.py
-│   │   └── xgboost_strategy.py
-│   ├── train_enhanced_model.py     # Main training script
-│   ├── evaluate_fixed_model.py     # Model evaluation
-│   └── chatbot.py                  # Chatbot implementation
-├── data/                      # Data directory
-│   ├── raw/                  # Raw datasets
-│   │   └── bengaluru_house_prices.csv
-│   ├── processed/            # Processed data
-│   └── models/               # Trained models
-├── tests/                     # Test suite
-│   ├── unit/                 # Unit tests
-│   ├── integration/          # Integration tests
-│   ├── negotiation/          # Negotiation tests
-│   └── e2e/                  # End-to-end tests
-├── config/                    # Configuration files
-│   └── settings.py           # Settings module
-├── docs/                      # Documentation
-│   └── archive/              # Development notes archive
-├── realytics_ai.py           # Main chatbot application
-├── run_unified_system.py     # System launcher
-├── web_server.py             # Flask web server
-├── get_xgboost_metrics.py    # Model metrics utility
-├── requirements.txt          # Python dependencies
-├── .env.example              # Environment variables template
-└── README.md                 # This file
+├── realytics_ai.py            # intent router, property search, terminal chat
+├── web_server.py              # Flask app: chat API, static frontend, negotiation proxy
+├── run_unified_system.py      # launcher menu
+├── get_xgboost_metrics.py     # evaluation script behind model_metrics.json
+├── config/settings.py         # paths and GEMINI_API_KEY
+├── src/
+│   ├── chatbot.py             # price-prediction conversation and inference
+│   ├── conversation/          # per-session property state
+│   ├── models/                # feature engineering, XGBoost strategy, metrics helpers
+│   ├── train_model_memory_efficient.py
+│   └── evaluate_fixed_model.py
+├── backend/
+│   ├── main.py                # FastAPI app
+│   ├── negotiation/           # routes, ORM models, policy, Gemini handler
+│   ├── api/routes/            # predict, chat (stub), health, recommend
+│   └── services/              # earlier and experimental service code
+├── frontend/                  # index.html, App.js, styles.css
+├── data/                      # CSV dataset, recorded metrics and feature lists
+├── tests/                     # negotiation tests, prediction scripts
+└── docs/archive/              # development notes
 ```
 
----
-
-## 🔧 Configuration
-
-### Environment Variables (.env)
-
-```bash
-# Gemini AI Configuration
-GEMINI_API_KEY=your_gemini_api_key_here
-MODEL_NAME=gemini-2.0-flash
-
-# Optional: Data paths
-DATA_PATH=/path/to/bengaluru_house_prices.csv
-MODEL_DIR=/path/to/models
-```
-
-### Model Training
-
-Train or retrain the XGBoost model:
-
-```bash
-cd src/
-python train_enhanced_model.py --no-tuning
-```
-
-Evaluate model performance:
-
-```bash
-cd src/
-python evaluate_fixed_model.py
-```
-
-Get detailed metrics:
-
-```bash
-python get_xgboost_metrics.py
-```
-
----
-
-## 🛠️ API Reference
-
-### Flask Web Server (Port 5000)
-
-#### Chat Endpoint
-```http
-POST /api/chat
-Content-Type: application/json
-
-{
-  "message": "What's the price of a 2 BHK in Koramangala?"
-}
-```
-
-**Response:**
-```json
-{
-  "response": "Based on your query...",
-  "success": true,
-  "service_used": "price_prediction",
-  "has_prediction": true,
-  "property_details": { ... },
-  "recommendations": [ ... ]
-}
-```
-
-#### Reset Chat
-```http
-POST /api/reset
-```
-
-#### Analyze Intent (Debug)
-```http
-POST /api/analyze
-Content-Type: application/json
-
-{
-  "query": "Show me properties in Whitefield"
-}
-```
-
-### FastAPI Backend (Port 8000)
-
-FastAPI provides additional endpoints for advanced features. Documentation available at `http://localhost:8000/docs` when running.
-
----
-
-## 📊 Model Performance
-
-### XGBoost Price Prediction Model
-
-| Metric | Train | Test |
-|--------|-------|------|
-| **R² Score** | 0.88-0.92 | 0.85-0.90 |
-| **RMSE (Lakhs)** | 2.0-2.5 | 2.3-3.0 |
-| **MAE (Lakhs)** | 1.5-2.0 | 1.8-2.5 |
-| **MAPE (%)** | 8-12% | 10-15% |
-
-**Key Improvements:**
-- ✅ No data leakage (removed `price_per_sqft` feature)
-- ✅ Proper regularization (L1/L2 penalties)
-- ✅ Early stopping with validation set
-- ✅ Robust location encoding (frequency + smoothed price)
-- ✅ 50+ engineered features including interactions
-
-**Dataset:**
-- 13,000+ Bangalore properties
-- Features: Location, BHK, Total Sqft, Bath, Balcony, Age, Floor, Parking
-- Target: Price in Lakhs
-
----
-
-## 🧪 Testing
-
-### Run All Tests
-```bash
-pytest tests/
-```
-
-### Run Specific Test Suite
-```bash
-# Unit tests
-pytest tests/unit/
-
-# Integration tests
-pytest tests/integration/
-
-# Negotiation tests
-pytest tests/negotiation/
-```
-
-### Manual Testing
-```bash
-# Test price prediction
-python tests/unit/test_xgboost_prediction.py
-
-# Test chatbot
-python realytics_ai.py
-```
-
----
-
-## 🐛 Troubleshooting
-
-### Issue: "Module not found" errors
-**Solution:** Ensure you're in the project root and all dependencies are installed:
-```bash
-pip install -r requirements.txt
-```
-
-### Issue: "Gemini API key not found"
-**Solution:** Set your API key in the `.env` file:
-```bash
-GEMINI_API_KEY=your_actual_api_key
-```
-
-### Issue: "Data file not found"
-**Solution:** Ensure the dataset is in the correct location:
-```bash
-data/raw/bengaluru_house_prices.csv
-# or
-data/bengaluru_house_prices.csv
-```
-
-### Issue: Model predictions are inaccurate
-**Solution:** Retrain the model with the latest data:
-```bash
-cd src/
-python train_enhanced_model.py
-```
-
-### Issue: Web server won't start
-**Solution:** Check if ports 5000 and 8000 are available:
-```bash
-lsof -i :5000
-lsof -i :8000
-# Kill processes if needed
-```
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Here's how you can help:
-
-1. **Fork the repository**
-2. **Create a feature branch**
-   ```bash
-   git checkout -b feature/your-feature-name
-   ```
-3. **Make your changes**
-4. **Write/update tests**
-5. **Commit your changes**
-   ```bash
-   git commit -m "Add: your feature description"
-   ```
-6. **Push to your fork**
-   ```bash
-   git push origin feature/your-feature-name
-   ```
-7. **Create a Pull Request**
-
-### Development Guidelines
-- Follow PEP 8 style guide for Python code
-- Write unit tests for new features
-- Update documentation as needed
-- Keep commits atomic and well-described
-
----
-
-## 📚 Technology Stack
-
-### Machine Learning & Data Science
-- **XGBoost** - Gradient boosting for price prediction
-- **LightGBM** - Alternative gradient boosting implementation
-- **Scikit-learn** - Feature engineering and preprocessing
-- **Pandas & NumPy** - Data manipulation and analysis
-
-### AI & NLP
-- **Google Gemini AI** - Natural language understanding and intent detection
-- **Transformers** - Advanced NLP capabilities (optional)
-- **TensorFlow & PyTorch** - Deep learning frameworks
-
-### Web Frameworks
-- **Flask** - Web server and frontend serving
-- **FastAPI** - High-performance REST API
-- **Uvicorn** - ASGI server for FastAPI
-
-### Development Tools
-- **Rich** - Beautiful terminal output
-- **MLflow** - Experiment tracking
-- **Pytest** - Testing framework
-- **Black** - Code formatting
-
----
-
-## 📈 Roadmap
-
-### Current Features (v1.0)
-- ✅ Price prediction with XGBoost
-- ✅ Property recommendations
-- ✅ AI chatbot with Gemini integration
-- ✅ Web interface
-- ✅ CLI interface
-- ✅ REST API
-
-### Planned Features (v2.0)
-- 🔄 User authentication and profiles
-- 🔄 Save favorite properties
-- 🔄 Email notifications for price changes
-- 🔄 Advanced market trend analysis
-- 🔄 Property comparison tool
-- 🔄 Image recognition for property features
-- 🔄 Mobile app (React Native)
-
-### Future Enhancements (v3.0)
-- 🔮 Multi-city support (Delhi, Mumbai, etc.)
-- 🔮 Rental price predictions
-- 🔮 Investment ROI calculator
-- 🔮 Neighborhood safety scores
-- 🔮 School district ratings
-- 🔮 Voice interface support
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see below for details:
-
-```
-MIT License
-
-Copyright (c) 2024 RealyticsAI
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-```
-
----
-
-## 👥 Authors & Contact
-
-**Maaz Ahmed**
-- GitHub: [@maazahmed17](https://github.com/maazahmed17)
-- Email: [Your Email Here]
-
----
-
-## 🙏 Acknowledgments
-
-- **Bengaluru Housing Dataset** - Data source for training
-- **Google Gemini AI** - Natural language processing
-- **XGBoost Team** - ML library
-- **Scikit-learn Contributors** - Feature engineering tools
-- **Flask & FastAPI Communities** - Web framework support
-
----
-
-## 📝 Citations
-
-If you use this project in your research or work, please cite:
-
-```bibtex
-@software{realyticsai2024,
-  title = {RealyticsAI: Real Estate Intelligence Platform},
-  author = {Ahmed, Maaz},
-  year = {2024},
-  url = {https://github.com/maazahmed17/RealyticsAI}
-}
-```
-
----
-
-## 🔗 Links
-
-- **Repository:** https://github.com/maazahmed17/RealyticsAI
-- **Issues:** https://github.com/maazahmed17/RealyticsAI/issues
-- **Wiki:** https://github.com/maazahmed17/RealyticsAI/wiki
-- **Gemini AI:** https://ai.google.dev/
-
----
-
-<div align="center">
-
-**Made with ❤️ by the RealyticsAI Team**
-
-⭐ Star us on GitHub if you find this project useful!
-
-[Report Bug](https://github.com/maazahmed17/RealyticsAI/issues) · [Request Feature](https://github.com/maazahmed17/RealyticsAI/issues) · [Documentation](https://github.com/maazahmed17/RealyticsAI/wiki)
-
-</div>
+## Status and limitations
+
+- **Not portable as cloned.** Absolute paths are hard-coded in 14 Python files, and no trained model is included.
+- **Dataset provenance is unknown** and the data appears to be generated (see Results). The scores describe fit to this file, not the real market.
+- **Training and inference build features separately.** `src/chatbot.py` recreates the engineered features by hand and fills anything the model expects but it does not build with 0. Property age, floor and parking are fixed defaults at inference. This parity is not tested.
+- **The displayed price range is a flat ±10%**, not an interval derived from model error.
+- **Property search is filtering, not a learned recommender.** Results are sorted by price. A TF-IDF recommender exists under `backend/services/recommendation_service/` but is not connected to the chat path.
+- **Market analysis is LLM text** over four dataset summary statistics. No trend model exists.
+- **Negotiation is buyer-side only**, with counter-offers from fixed thresholds around a valuation.
+- **Unwired code.** `src/guardrails.py` and `src/presentation/formatter.py` are instantiated but never applied to a prediction. `/api/v1/chat` on FastAPI is a keyword stub; the real chat logic is in the Flask path. `frontend/src/components/` is an unfinished React variant.
+- **Dependencies are not consolidated.** Two requirements files overlap with different pins, and `category_encoders` and `pytest-asyncio` are missing from both.
+- **No authentication, no CI, development servers only.**
+
+## Origin and acknowledgements
+
+- The pipeline scaffolding in `backend/services/price_prediction/` (`ingest_data.py`, `handle_missing_values.py`, `feature_engineering.py`, `outlier_detection.py`, `data_splitter.py`, `model_building.py`, `model_evaluator.py` and `steps/`) is adapted from Ayush Singh's public `prices-predictor-system` ZenML/MLflow tutorial project. It is kept for reference and is not on the application's request path.
+- `backend/services/recommendation_service/data/dataproperties.csv` (13,320 rows) has the schema and size of the public "Bengaluru House Data" set from Kaggle.
+- Language model responses come from Google Gemini.
+
+## Author
+
+Maaz Ahmed · [github.com/maazahmed17](https://github.com/maazahmed17)
