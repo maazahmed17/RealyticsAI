@@ -22,8 +22,9 @@ print("EVALUATING FIXED MODEL (No Data Leakage)")
 print("=" * 80)
 
 # Paths
-model_dir = Path("/home/maaz/RealyticsAI/data/models")
-data_path = Path("/home/maaz/RealyticsAI/data/raw/bengaluru_house_prices.csv")
+project_root = Path(__file__).resolve().parent.parent
+model_dir = project_root / "data" / "models"
+data_path = project_root / "data" / "raw" / "bengaluru_house_prices.csv"
 
 # Find the latest xgboost_fixed model
 print("\n📂 Looking for fixed models...")
@@ -32,7 +33,7 @@ fixed_models = list(model_dir.glob("xgboost_fixed_*.pkl"))
 if not fixed_models:
     print("\n❌ No fixed model found!")
     print("Please train the model first:")
-    print("  cd /home/maaz/RealyticsAI/src")
+    print("  cd src")
     print("  python train_model_memory_efficient.py")
     sys.exit(1)
 

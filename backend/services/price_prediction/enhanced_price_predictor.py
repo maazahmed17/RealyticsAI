@@ -18,16 +18,19 @@ from datetime import datetime
 from sklearn.preprocessing import LabelEncoder, StandardScaler, RobustScaler
 import xgboost as xgb
 
+logger = logging.getLogger(__name__)
+
+# Repository root (this file lives in backend/services/price_prediction/)
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
 # Add src to path for imports
-sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent / "src"))
+sys.path.insert(0, str(REPO_ROOT / "src"))
 try:
     from models.feature_engineering_advanced import AdvancedFeatureEngineer
     ADVANCED_FEATURES_AVAILABLE = True
 except ImportError:
     logger.warning("AdvancedFeatureEngineer not available")
     ADVANCED_FEATURES_AVAILABLE = False
-
-logger = logging.getLogger(__name__)
 
 
 class LocationEncoder:
@@ -90,8 +93,8 @@ class EnhancedPricePredictionService:
         self.feature_columns = None
         self.data = None
         self.feature_engineer = AdvancedFeatureEngineer() if ADVANCED_FEATURES_AVAILABLE else None
-        self.model_path = Path("/home/maaz/RealyticsAI/data/models")
-        self.data_path = Path("/home/maaz/RealyticsAI/data/bengaluru_house_prices.csv")
+        self.model_path = REPO_ROOT / "data" / "models"
+        self.data_path = REPO_ROOT / "data" / "bengaluru_house_prices.csv"
         
         # Initialize service
         self._initialize_service()

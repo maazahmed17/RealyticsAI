@@ -65,7 +65,7 @@ def calculate_model_metrics():
     
     # Paths
     project_root = Path(__file__).parent.parent
-    data_path = Path("/home/maaz/RealyticsAI/data/raw/bengaluru_house_prices.csv")
+    data_path = project_root / "data" / "raw" / "bengaluru_house_prices.csv"
     model_dir = project_root / "data" / "models"
     
     # Initialize metrics calculator
@@ -80,7 +80,7 @@ def calculate_model_metrics():
     if not xgb_models:
         print("\n❌ No XGBoost advanced model found!")
         print("Please train the model first:")
-        print("  cd /home/maaz/RealyticsAI/backend/services/price_prediction")
+        print("  cd backend/services/price_prediction")
         print("  python train_xgboost_advanced.py")
         return
     

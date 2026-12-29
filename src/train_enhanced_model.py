@@ -55,7 +55,8 @@ class EnhancedPricePredictionTrainer:
     
     def __init__(self, data_path: str = None):
         """Initialize the trainer"""
-        self.data_path = data_path or "/home/maaz/RealyticsAI/data/raw/bengaluru_house_prices.csv"
+        project_root = Path(__file__).resolve().parent.parent
+        self.data_path = data_path or str(project_root / "data" / "raw" / "bengaluru_house_prices.csv")
         self.data = None
         self.X_train = None
         self.X_val = None
@@ -75,7 +76,8 @@ class EnhancedPricePredictionTrainer:
         }
         
         # MLflow setup
-        mlflow.set_tracking_uri("file:///home/maaz/.config/zenml/local_stores/05c97d8d-483a-4829-8d7a-797c176c6f95/mlruns")
+        # Override with the MLFLOW_TRACKING_URI environment variable; defaults to ./mlruns in the repo
+        mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", (project_root / "mlruns").as_uri()))
         mlflow.set_experiment("enhanced_price_prediction")
         
     def load_and_prepare_data(self):

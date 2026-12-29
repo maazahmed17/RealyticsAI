@@ -307,7 +307,7 @@ def main():
     """Main training pipeline"""
     
     # Paths
-    data_path = Path("/home/maaz/RealyticsAI/data/raw/bengaluru_house_prices.csv")
+    data_path = Path(__file__).resolve().parent.parent / "data" / "raw" / "bengaluru_house_prices.csv"
     
     # Step 1: Load full data and check size
     print("\n" + "=" * 80)

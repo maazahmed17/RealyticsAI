@@ -29,8 +29,9 @@ class PricePredictionService:
     def __init__(self):
         self.models = {}
         self.data_cache = {}
-        self.default_data_path = "/home/maaz/RealyticsAI/data/bengaluru_house_prices.csv"
-        self.model_storage_path = "../../data/models"
+        repo_root = Path(__file__).resolve().parents[3]
+        self.default_data_path = str(repo_root / "data" / "bengaluru_house_prices.csv")
+        self.model_storage_path = str(repo_root / "data" / "models")
         
         # Initialize with default data
         asyncio.create_task(self._initialize_service())

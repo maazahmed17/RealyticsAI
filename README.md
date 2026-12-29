@@ -51,16 +51,18 @@ Request path for a chat message: `frontend/App.js` → `web_server.py` → `Fixe
 
 ## Results
 
-Two evaluation runs are recorded in `data/models/`. Prices are in lakhs of rupees.
+Three evaluation runs are recorded in `data/models/`. Prices are in lakhs of rupees.
 
 | Run | Test R² | Test RMSE | Test MAE | Features | Train / test rows | File |
 |-----|---------|-----------|----------|----------|-------------------|------|
 | 2025-10-23 | 0.773 | 12.36 | 9.45 | 25 | 114,976 / 28,745 | `fixed_model_metrics.json` |
 | 2025-10-30 | 0.998 | 4.50 | 3.79 | 13 | 115,269 / 28,818 | `model_metrics.json` |
+| 2026-12-29 (rerun) | 0.960 | 17.20 | 8.32 | 25 | 116,149 / 29,038 | `rerun_20261229_metrics.json` |
 
 How to read them:
 
-- **The 0.773 run is the reproducible one.** It comes from `src/train_model_memory_efficient.py` and `src/evaluate_fixed_model.py`. No feature is derived from price. Train R² is 0.772, so there is no train/test gap. Hyperparameters were chosen by randomised search on a 40,000-row sample (`data/models/best_params_20251023_125519.txt`), then fitted on the full set with early stopping.
+- **The 2025-10-23 and 2026-12-29 rows come from the same two scripts,** `src/train_model_memory_efficient.py` and `src/evaluate_fixed_model.py`. No feature is derived from price, and train and test scores match in both runs (R² 0.772 / 0.773 and 0.959 / 0.960). Hyperparameters are chosen by randomised search on a sample (`data/models/best_params_*.txt`), then fitted on the full set with early stopping.
+- **The rerun did not reproduce 0.773.** Run from a fresh clone on 2026-12-29 (Python 3.12, pandas 3.1, scikit-learn 1.10, XGBoost 3.5), the same scripts scored 0.960. The cleaned row counts differ between the two result files, and so does the price spread their RMSE and R² imply, which suggests the 2025 run used an earlier version of the data file. That cause is not confirmed. For the rerun model, the training script's own held-out split reported R² 0.996, so the two scripts do not prepare features identically.
 - **The 0.998 run should not be quoted as accuracy.** Its training script is not in the repository. The evaluation script (`get_xgboost_metrics.py`) rebuilds a feature set that includes a smoothed mean price per location, computed on the whole dataset before the train/test split. That is a target-derived feature.
 - **An earlier model was discarded for leakage.** It reached a train R² of 0.9998 because a `price_per_sqft` feature exposed the target. The feature was removed (`src/models/feature_engineering_advanced.py`; notes in `docs/archive/OVERFITTING_FIXES_APPLIED.md`).
 - **The dataset looks generated.** The tracked CSV has 150,000 rows with sequential IDs and 242 locations of near-equal size, and price per square foot takes only about 60 distinct values. Its source is not documented. The scores describe fit to this file, not accuracy on the real Bengaluru market.
@@ -74,7 +76,6 @@ git clone https://github.com/maazahmed17/RealyticsAI.git
 cd RealyticsAI
 pip install -r requirements.txt
 pip install -r backend/requirements.txt   # FastAPI negotiation service
-pip install category_encoders             # imported by the feature engineering module
 
 cp .env.example .env                      # then set your own key
 ```
@@ -86,12 +87,9 @@ Variables read from `.env`:
 | `GEMINI_API_KEY` | Required. Used by the chat router, the price chatbot and the negotiation handler. |
 | `MODEL_NAME` | Gemini model for the negotiation handler. Defaults to `gemini-2.0-flash`. |
 
-Two steps are needed before the first run:
+One step is needed before the first run: **train a model.** Model files (`*.pkl`) are git-ignored, so none ship with the repository. Data and model paths are resolved from the repository root, so the commands work from any directory.
 
-1. **Fix the paths.** Several modules point at the author's machine (`/home/maaz/RealyticsAI/...`). Replace them in `realytics_ai.py`, `src/guardrails.py`, `src/models/comparables_finder.py`, `src/train_model_memory_efficient.py` and `src/evaluate_fixed_model.py`. For `/api/v1/predict`, also in `backend/services/price_prediction/enhanced_price_predictor.py`.
-2. **Train a model.** Model files (`*.pkl`) are git-ignored, so none ship with the repository.
-
-These steps follow the code as written. They have not been re-verified on a clean machine.
+The two commands below were re-run from a fresh clone on 2026-12-29 (Linux, Python 3.12). The chat, web and API entry points were not re-run; they need a Gemini key.
 
 ```bash
 python src/train_model_memory_efficient.py   # writes xgboost_fixed_*.pkl, scaler and feature list to data/models/
@@ -143,7 +141,8 @@ RealyticsAI/
 
 ## Status and limitations
 
-- **Not portable as cloned.** Absolute paths are hard-coded in 14 Python files, and no trained model is included.
+- **No trained model is included.** Model files are git-ignored, so the training step comes first. MLflow runs go to a local `mlruns/` folder unless `MLFLOW_TRACKING_URI` is set.
+- **Recorded results disagree.** The 2025 and 2026 runs of the same scripts score 0.773 and 0.960, and the cause is not confirmed (see Results).
 - **Dataset provenance is unknown** and the data appears to be generated (see Results). The scores describe fit to this file, not the real market.
 - **Training and inference build features separately.** `src/chatbot.py` recreates the engineered features by hand and fills anything the model expects but it does not build with 0. Property age, floor and parking are fixed defaults at inference. This parity is not tested.
 - **The displayed price range is a flat ±10%**, not an interval derived from model error.
@@ -151,7 +150,7 @@ RealyticsAI/
 - **Market analysis is LLM text** over four dataset summary statistics. No trend model exists.
 - **Negotiation is buyer-side only**, with counter-offers from fixed thresholds around a valuation.
 - **Unwired code.** `src/guardrails.py` and `src/presentation/formatter.py` are instantiated but never applied to a prediction. `/api/v1/chat` on FastAPI is a keyword stub; the real chat logic is in the Flask path. `frontend/src/components/` is an unfinished React variant.
-- **Dependencies are not consolidated.** Two requirements files overlap with different pins, and `category_encoders` and `pytest-asyncio` are missing from both.
+- **Dependencies are not consolidated.** Two requirements files overlap with different pins, and `pytest-asyncio` is missing from both.
 - **No authentication, no CI, development servers only.**
 
 ## Origin and acknowledgements

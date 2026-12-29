@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     
     # MLflow Configuration
     MLFLOW_TRACKING_URI: str = Field(
-        default="file:///home/maaz/.config/zenml/local_stores/05c97d8d-483a-4829-8d7a-797c176c6f95/mlruns",
+        default=(BASE_DIR.resolve() / "mlruns").as_uri(),
         env="MLFLOW_TRACKING_URI"
     )
     MLFLOW_EXPERIMENT: str = Field(

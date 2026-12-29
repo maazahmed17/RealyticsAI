@@ -12,7 +12,9 @@ import numpy as np
 import joblib
 
 # Add src to path
-sys.path.insert(0, str(Path(__file__).parent / "src"))
+# Repository root (this file lives in tests/unit/)
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "src"))
 from models.feature_engineering_advanced import AdvancedFeatureEngineer
 
 def test_model_loading():
@@ -21,7 +23,7 @@ def test_model_loading():
     print("STEP 1: Testing Model Loading")
     print("=" * 70)
     
-    model_dir = Path("/home/maaz/RealyticsAI/data/models")
+    model_dir = REPO_ROOT / "data" / "models"
     
     # Find latest xgboost_fixed model
     fixed_models = list(model_dir.glob("xgboost_fixed_*.pkl"))

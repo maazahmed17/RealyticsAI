@@ -54,11 +54,13 @@ console = Console()
 class Config:
     """Centralized configuration for price prediction"""
     # Data paths
-    BENGALURU_DATA_PATH = "/home/maaz/RealyticsAI/data/bengaluru_house_prices.csv"
-    MODEL_SAVE_PATH = Path(__file__).parent.parent.parent.parent / "data" / "models"
+    REPO_ROOT = Path(__file__).resolve().parents[3]
+    BENGALURU_DATA_PATH = str(REPO_ROOT / "data" / "bengaluru_house_prices.csv")
+    MODEL_SAVE_PATH = REPO_ROOT / "data" / "models"
     
     # MLflow settings
-    MLFLOW_TRACKING_URI = "file:///home/maaz/.config/zenml/local_stores/05c97d8d-483a-4829-8d7a-797c176c6f95/mlruns"
+    # Override with the MLFLOW_TRACKING_URI environment variable; defaults to ./mlruns in the repo
+    MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", (REPO_ROOT / "mlruns").as_uri())
     MLFLOW_EXPERIMENT = "realyticsai_price_prediction"
     MLFLOW_MODEL_NAME = "bengaluru_price_predictor"
     

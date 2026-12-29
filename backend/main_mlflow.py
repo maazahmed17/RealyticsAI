@@ -19,9 +19,10 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import mean_squared_error, r2_score
 from datetime import datetime
 import pickle
+from pathlib import Path
 
-# Add the price prediction system to path
-sys.path.append('/home/maaz/prices-predictor-system')
+# Repository root (this file lives in backend/)
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Initialize FastAPI app
 app = FastAPI(
@@ -42,12 +43,13 @@ app.add_middleware(
 )
 
 # MLflow Configuration
-MLFLOW_TRACKING_URI = "file:///home/maaz/.config/zenml/local_stores/05c97d8d-483a-4829-8d7a-797c176c6f95/mlruns"
+# Override with the MLFLOW_TRACKING_URI environment variable; defaults to ./mlruns in the repo
+MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", (REPO_ROOT / "mlruns").as_uri())
 mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
 mlflow.set_experiment("realyticsai_bengaluru_experiment")
 
 # Load Bengaluru dataset
-BENGALURU_DATA_PATH = "/home/maaz/RealyticsAI/data/bengaluru_house_prices.csv"
+BENGALURU_DATA_PATH = str(REPO_ROOT / "data" / "bengaluru_house_prices.csv")
 bengaluru_data = None
 current_model = None
 model_metrics = {}
@@ -191,7 +193,7 @@ async def root():
         "properties_count": len(bengaluru_data) if bengaluru_data is not None else 0,
         "model_trained": current_model is not None,
         "model_metrics": model_metrics,
-        "mlflow_ui": "Run: mlflow ui --backend-store-uri file:///home/maaz/.config/zenml/local_stores/05c97d8d-483a-4829-8d7a-797c176c6f95/mlruns",
+        "mlflow_ui": f"Run: mlflow ui --backend-store-uri {MLFLOW_TRACKING_URI}",
         "api_docs": "/api/docs"
     }
 
@@ -411,7 +413,7 @@ async def comprehensive_test():
             "mlflow_tracking": {
                 "experiment": "realyticsai_bengaluru_experiment",
                 "tracking_enabled": True,
-                "ui_command": "mlflow ui --backend-store-uri file:///home/maaz/.config/zenml/local_stores/05c97d8d-483a-4829-8d7a-797c176c6f95/mlruns"
+                "ui_command": f"mlflow ui --backend-store-uri {MLFLOW_TRACKING_URI}"
             }
         }
 
@@ -421,7 +423,7 @@ if __name__ == "__main__":
     print("=" * 60)
     print("📊 Starting server with ML Operations tracking...")
     print("🔧 MLflow UI: Run the following command in another terminal:")
-    print("   mlflow ui --backend-store-uri file:///home/maaz/.config/zenml/local_stores/05c97d8d-483a-4829-8d7a-797c176c6f95/mlruns")
+    print(f"   mlflow ui --backend-store-uri {MLFLOW_TRACKING_URI}")
     print("=" * 60)
     
     uvicorn.run(

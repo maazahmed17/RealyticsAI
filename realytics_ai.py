@@ -25,7 +25,7 @@ from rich.prompt import Prompt
 
 # Import our services
 from src.chatbot import RealyticsAIChatbot
-from config.settings import GEMINI_API_KEY
+from config.settings import GEMINI_API_KEY, DATA_PATH
 from dotenv import load_dotenv
 
 # Load environment variables
@@ -242,7 +242,7 @@ class FixedUnifiedChatbot:
             
             # Initialize property recommender with data
             console.print("[dim]Loading recommendation service...[/dim]")
-            data_path = "/home/maaz/RealyticsAI/data/bengaluru_house_prices.csv"
+            data_path = str(DATA_PATH)
             self.property_recommender = ImprovedPropertyRecommender(data_path)
             
             logger.info("All services initialized successfully")

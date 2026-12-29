@@ -14,8 +14,11 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# Repository root (this file lives in backend/services/price_prediction/)
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
 # Add to path
-sys.path.append(str(Path(__file__).parent.parent.parent.parent / "src"))
+sys.path.append(str(REPO_ROOT / "src"))
 from models.feature_engineering_advanced import AdvancedFeatureEngineer
 
 
@@ -29,7 +32,7 @@ class FixedPricePredictionService:
         self.scaler = None
         self.feature_columns = None
         self.feature_engineer = AdvancedFeatureEngineer()
-        self.model_dir = Path("/home/maaz/RealyticsAI/data/models")
+        self.model_dir = REPO_ROOT / "data" / "models"
         
         # Load the fixed model
         self._load_fixed_model()
@@ -100,7 +103,7 @@ class FixedPricePredictionService:
                 sqft = sqft_estimates.get(bhk, 1650)
             
             # Load reference data for location encoding
-            data_path = Path("/home/maaz/RealyticsAI/data/bengaluru_house_prices.csv")
+            data_path = REPO_ROOT / "data" / "bengaluru_house_prices.csv"
             if data_path.exists():
                 ref_data = pd.read_csv(data_path)
                 # Map location to frequency and price encoding
